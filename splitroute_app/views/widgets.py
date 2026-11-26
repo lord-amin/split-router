@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Callable
 
-from gi.repository import Adw, Gdk, Gtk
+import cairo
+import gi
+
+gi.require_version("Graphene", "1.0")
+from gi.repository import Adw, Gdk, GLib, Graphene, Gtk
 
 if TYPE_CHECKING:
     from ..app_model import AppModel
@@ -134,6 +139,60 @@ def clear_box(box: Gtk.Box) -> None:
         nxt = child.get_next_sibling()
         box.remove(child)
         child = nxt
+
+
+class CairoCanvas(Gtk.Widget):
+    """Drop-in replacement for Gtk.DrawingArea using pure PyCairo + Gdk.MemoryTexture.
+
+    Avoids requiring python3-gi-cairo (foreign struct converter for cairo.Context).
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._content_width = 0
+        self._content_height = 0
+        self._draw_fn: Callable[[CairoCanvas, cairo.Context, int, int], None] | None = None
+
+    def set_content_width(self, width: int) -> None:
+        self._content_width = max(0, int(width))
+        self.queue_resize()
+
+    def set_content_height(self, height: int) -> None:
+        self._content_height = max(0, int(height))
+        self.queue_resize()
+
+    def set_draw_func(self, fn: Callable[[CairoCanvas, cairo.Context, int, int], None]) -> None:
+        self._draw_fn = fn
+        self.queue_draw()
+
+    def do_measure(self, orientation: Gtk.Orientation, _for_size: int) -> tuple[int, int, int, int]:
+        val = self._content_width if orientation == Gtk.Orientation.HORIZONTAL else self._content_height
+        return val, val, -1, -1
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        if self._draw_fn is None:
+            return
+        w = self.get_width()
+        h = self.get_height()
+        if w <= 0 or h <= 0:
+            return
+        scale = max(1, int(self.get_scale_factor()))
+        pw = w * scale
+        ph = h * scale
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+        ctx = cairo.Context(surface)
+        ctx.scale(scale, scale)
+        self._draw_fn(self, ctx, w, h)
+        surface.flush()
+        fmt = (
+            Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED
+            if sys.byteorder == "little"
+            else Gdk.MemoryFormat.A8R8G8B8_PREMULTIPLIED
+        )
+        gbytes = GLib.Bytes.new(bytes(surface.get_data()))
+        texture = Gdk.MemoryTexture.new(pw, ph, fmt, gbytes, surface.get_stride())
+        rect = Graphene.Rect().init(0, 0, float(w), float(h))
+        snapshot.append_texture(texture, rect)
 
 
 def copy_to_clipboard(text: str) -> None:

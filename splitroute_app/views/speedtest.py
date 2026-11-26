@@ -8,13 +8,13 @@ from gi.repository import Adw, GLib, Gtk
 
 from ..models import IPIdentity, SpeedHistoryStore, parse_dt
 from ..speedtest import SpeedPath
-from .widgets import clear_box, make_card, make_page_header
+from .widgets import CairoCanvas, clear_box, make_card, make_page_header
 
 if TYPE_CHECKING:
     from ..app_model import AppModel
 
 
-class SpeedDialWidget(Gtk.DrawingArea):
+class SpeedDialWidget(CairoCanvas):
     """270° logarithmic speedometer gauge for SplitRoute."""
 
     MBPS_MARKS = [0, 1, 5, 10, 25, 50, 100, 250, 500, 1000]
@@ -52,7 +52,7 @@ class SpeedDialWidget(Gtk.DrawingArea):
             return (0.02, 0.71, 0.83), (0.06, 0.73, 0.51)
         return (0.39, 0.45, 0.55), (0.28, 0.33, 0.41)
 
-    def _draw(self, _area: Gtk.DrawingArea, ctx: cairo.Context, w: int, h: int) -> None:
+    def _draw(self, _area: CairoCanvas, ctx: cairo.Context, w: int, h: int) -> None:
         size = min(w, h)
         cx, cy = w / 2.0, h / 2.0
         radius = size / 2.0 - 24.0
@@ -188,7 +188,7 @@ class SpeedDialWidget(Gtk.DrawingArea):
         ctx.show_text(other_txt)
 
 
-class SparklineWidget(Gtk.DrawingArea):
+class SparklineWidget(CairoCanvas):
     def __init__(self) -> None:
         super().__init__()
         self.values: list[float] = []
@@ -196,7 +196,7 @@ class SparklineWidget(Gtk.DrawingArea):
         self.set_content_height(46)
         self.set_draw_func(self._draw)
 
-    def _draw(self, _area: Gtk.DrawingArea, ctx: cairo.Context, w: int, h: int) -> None:
+    def _draw(self, _area: CairoCanvas, ctx: cairo.Context, w: int, h: int) -> None:
         if len(self.values) < 2:
             return
         mx = max(max(self.values), 1.0) * 1.1

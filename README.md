@@ -56,12 +56,12 @@ splitroute-probe (Go + cap_net_raw=ep)
 Tested on **Ubuntu 24.04 LTS** (compatible with modern systemd-based Linux distributions):
 
 - **Go** `1.22+`
-- **Python** `3.10+` with `PyGObject` & `PyCairo` (`python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`)
-- Standard Linux networking utilities: `iproute2` (`ip`, `ss`), `nftables` (`nft`), `polkitd` (`pkexec`), `network-manager` (`nmcli`), `systemd-resolved` (`resolvectl`), `traceroute`
+- **Python** `3.10+` with `PyGObject` & `PyCairo` (`python3-gi`, `python3-cairo`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`)
+- Standard Linux utilities: `iproute2` (`ip`, `ss`), `nftables` (`nft`), `polkitd` (`pkexec`), `network-manager` (`nmcli`), `systemd-resolved` (`resolvectl`), `traceroute`
 
 On Ubuntu / Debian:
 ```bash
-sudo apt install golang-go python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
+sudo apt install golang-go python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
   iproute2 nftables network-manager policykit-1 traceroute libcap2-bin
 ```
 

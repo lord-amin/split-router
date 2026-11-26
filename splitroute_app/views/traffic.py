@@ -7,7 +7,7 @@ import cairo
 from gi.repository import Gtk
 
 from ..models import format_bytes, format_rate
-from .widgets import clear_box, make_card, make_page_header
+from .widgets import CairoCanvas, clear_box, make_card, make_page_header
 
 if TYPE_CHECKING:
     from ..app_model import AppModel
@@ -71,7 +71,7 @@ class TrafficView(Gtk.ScrolledWindow):
         self.chart_msg = Gtk.Label(label="", xalign=0)
         self.chart_msg.add_css_class("dim-label")
         chart_inner.append(self.chart_msg)
-        self.chart_area = Gtk.DrawingArea()
+        self.chart_area = CairoCanvas()
         self.chart_area.set_content_height(260)
         self.chart_area.set_draw_func(self._draw_chart)
         chart_inner.append(self.chart_area)
@@ -145,7 +145,7 @@ class TrafficView(Gtk.ScrolledWindow):
         for idx, name in enumerate(ifaces):
             r, g, b = SERIES_COLORS[idx % len(SERIES_COLORS)]
             item = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            dot = Gtk.DrawingArea()
+            dot = CairoCanvas()
             dot.set_content_width(10)
             dot.set_content_height(10)
             dot.set_draw_func(lambda _a, ctx, w, h, col=(r, g, b): (ctx.set_source_rgb(*col), ctx.arc(w / 2, h / 2, 4, 0, 6.283), ctx.fill()))
@@ -186,7 +186,7 @@ class TrafficView(Gtk.ScrolledWindow):
         foot.add_css_class("dim-label")
         self.totals_inner.append(foot)
 
-    def _draw_chart(self, _area: Gtk.DrawingArea, ctx: cairo.Context, w: int, h: int) -> None:
+    def _draw_chart(self, _area: CairoCanvas, ctx: cairo.Context, w: int, h: int) -> None:
         ifaces = self._active_interfaces()
         _, secs, _ = self.RANGES[self.range_idx]
         now = time.time()
