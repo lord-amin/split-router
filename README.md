@@ -93,9 +93,20 @@ You can also install system binaries directly via:
 ./scripts/install.sh --system
 ```
 
-### Build Standalone `.deb` & `.run` Installers
+### Prebuilt `.deb` & `.run` Installers (No Go Required)
 
-To generate standalone redistributable installers in `dist/` (users installing these do **not** need Go or git):
+Download the latest `.deb` package or standalone `.run` installer from [GitHub Releases](https://github.com/lord-amin/split-router/releases/latest):
+
+```bash
+# Ubuntu / Debian (.deb)
+sudo apt install ./splitroute_*_amd64.deb
+
+# Or standalone executable installer (.run)
+chmod +x splitroute-*-linux-amd64.run
+./splitroute-*-linux-amd64.run
+```
+
+To build these standalone installers locally in `dist/`:
 ```bash
 ./scripts/package.sh
 ```

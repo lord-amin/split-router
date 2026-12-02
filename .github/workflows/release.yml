@@ -1,0 +1,60 @@
+name: Release Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Install runtime & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
+            iproute2 nftables network-manager policykit-1 traceroute libcap2-bin dpkg
+
+      - name: Run unit tests
+        run: |
+          go test -v ./...
+          python3 -m unittest discover -s tests -v
+
+      - name: Build .deb and .run packages
+        run: |
+          chmod +x scripts/build.sh scripts/package.sh
+          ./scripts/package.sh
+          (cd dist && sha256sum splitroute_*.deb splitroute-*.run > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/splitroute_*.deb
+            dist/splitroute-*.run
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: splitroute-linux-installers
+          path: |
+            dist/splitroute_*.deb
+            dist/splitroute-*.run
+            dist/SHA256SUMS.txt

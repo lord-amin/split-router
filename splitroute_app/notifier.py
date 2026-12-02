@@ -88,7 +88,10 @@ class UpdateChecker:
         if not cls.is_newer(ver, VERSION):
             return None
         assets = j.get("assets", [])
-        dl = next((a.get("browser_download_url") for a in assets if str(a.get("browser_download_url", "")).endswith(".zip")), None)
+        urls = [str(a.get("browser_download_url", "")) for a in assets]
+        dl = next((u for u in urls if u.endswith(".deb")), None)
+        if dl is None:
+            dl = next((u for u in urls if u.endswith((".run", ".zip"))), None)
         return AvailableUpdate(version=ver, page_url=page, download_url=dl, notes=j.get("body", ""))
 
 
