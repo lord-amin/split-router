@@ -28,6 +28,11 @@ jobs:
             python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
             iproute2 nftables network-manager policykit-1 traceroute libcap2-bin dpkg
 
+      - name: Build Go binaries & verify runtime
+        run: |
+          chmod +x scripts/build.sh scripts/package.sh
+          ./scripts/build.sh
+
       - name: Run unit tests
         run: |
           go test -v ./...
@@ -35,7 +40,6 @@ jobs:
 
       - name: Build .deb and .run packages
         run: |
-          chmod +x scripts/build.sh scripts/package.sh
           ./scripts/package.sh
           (cd dist && sha256sum splitroute_*.deb splitroute-*.run > SHA256SUMS.txt)
           ls -lh dist/
@@ -58,3 +62,4 @@ jobs:
             dist/splitroute_*.deb
             dist/splitroute-*.run
             dist/SHA256SUMS.txt
+
