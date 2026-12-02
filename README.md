@@ -1,5 +1,8 @@
 # SplitRoute
 
+> **Language / زبان:** **English** | [فارسی (README.fa.md)](README.fa.md)  
+> **Full User Documentation / مستندات کامل کاربری:** [User Guide (English)](docs/USER_GUIDE.md) | [راهنمای کامل کاربری (فارسی)](docs/USER_GUIDE.fa.md)
+
 **Native Linux per-destination routing, VPN split tunneling, per-domain DNS, and isolated `nftables` kill switch.**
 
 Built with **GTK4 + Libadwaita** (Obsidian & Emerald theme) and a privileged **Go + Netlink + `systemd`** root helper, **SplitRoute** lets you choose how traffic leaves your Linux machine one IP, CIDR, or domain at a time — without ever modifying your VPN client's configuration.
@@ -89,6 +92,17 @@ You can also install system binaries directly via:
 ```bash
 ./scripts/install.sh --system
 ```
+
+### Build Standalone `.deb` & `.run` Installers
+
+To generate standalone redistributable installers in `dist/` (users installing these do **not** need Go or git):
+```bash
+./scripts/package.sh
+```
+
+This creates:
+- `dist/splitroute_<version>_<arch>.deb` — install via `sudo apt install ./dist/splitroute_*.deb` (or double-click in Software Center)
+- `dist/splitroute-<version>-linux-<arch>.run` — single self-extracting executable installer (`chmod +x` and run `./dist/splitroute-*.run`)
 
 ---
 
