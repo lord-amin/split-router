@@ -1,63 +1,73 @@
-# SplitRoute User Guide
+# SplitRoute Complete User Guide
 
-> **Language:** **English** | [فارسی (راهنمای کامل کاربری)](USER_GUIDE.fa.md)
+> **Language:** **English** | [فارسی (راهنمای جامع کاربری)](USER_GUIDE.fa.md)
 
-**SplitRoute** is a native Linux split-tunneling, per-destination routing, split-DNS, and `nftables` firewall control center. It manages Linux kernel routes cleanly without altering your VPN client configuration.
+**SplitRoute** is a native Linux per-destination routing, VPN split-tunneling, per-domain DNS, and isolated `nftables` firewall control center. It manages Linux kernel routing (`ip route`) and firewall policy (`table inet splitroute`) cleanly without modifying your VPN client configuration.
 
 ---
 
 ## Table of Contents
 
-1. [System Requirements](#1-system-requirements)
-2. [Installation](#2-installation)
-3. [First-Time Setup](#3-first-time-setup)
-4. [Practical How-To Guides](#4-practical-how-to-guides)
-5. [Screen-by-Screen Reference](#5-screen-by-screen-reference)
-6. [Command-Line & Diagnostics Reference](#6-command-line--diagnostics-reference)
-7. [Configuration & Runtime File Paths](#7-configuration--runtime-file-paths)
-8. [Troubleshooting & Uninstallation](#8-troubleshooting--uninstallation)
+1. [System Requirements & Architecture](#1-system-requirements--architecture)
+2. [Installation & Removal](#2-installation--removal)
+3. [First-Time Setup (`Setup Assistant`)](#3-first-time-setup-setup-assistant)
+4. [Practical Cookbook & Real-World Examples](#4-practical-cookbook--real-world-examples)
+   - [Example 1: Bypass a Full-Tunnel VPN for Internal Company Portals & IPs](#example-1-bypass-a-full-tunnel-vpn-for-internal-company-portals--ips)
+   - [Example 2: Route Corporate Domains to Internal DNS (`Per-domain resolvers`)](#example-2-route-corporate-domains-to-internal-dns-per-domain-resolvers)
+   - [Example 3: Send Specific Traffic Over a Secondary VPN Tunnel (`Directly on interface`)](#example-3-send-specific-traffic-over-a-secondary-vpn-tunnel-directly-on-interface)
+   - [Example 4: Send a Subnet Through a Custom LAN Router (`Specific gateway`)](#example-4-send-a-subnet-through-a-custom-lan-router-specific-gateway)
+   - [Example 5: Strict Kill Switch (`Block everything except allowed`)](#example-5-strict-kill-switch-block-everything-except-allowed)
+   - [Example 6: Selective Service Kill Switch (e.g., Lock Telegram to VPN)](#example-6-selective-service-kill-switch-eg-lock-telegram-to-vpn)
+   - [Example 7: Automatic Network Switching with `Profiles` & `Automation` Triggers](#example-7-automatic-network-switching-with-profiles--automation-triggers)
+   - [Example 8: Find and Block a Leaking App via `Connections`, `Block List`, and `Path Check`](#example-8-find-and-block-a-leaking-app-via-connections-block-list-and-path-check)
+5. [Rule Editor Fields & Status Badges Reference](#5-rule-editor-fields--status-badges-reference)
+6. [Screen-by-Screen Reference](#6-screen-by-screen-reference)
+7. [CLI, Dry-Run JSON Planning & Diagnostics](#7-cli-dry-run-json-planning--diagnostics)
+8. [File Paths, Maintenance & Troubleshooting](#8-file-paths-maintenance--troubleshooting)
 
 ---
 
-## 1. System Requirements
+## 1. System Requirements & Architecture
 
+### Requirements
 Tested on **Ubuntu 24.04 LTS** and compatible with modern `systemd`-based Linux distributions:
 
-- **Python** `3.10+` with GTK4 & Libadwaita bindings (`python3-gi`, `python3-cairo`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`)
-- **System networking utilities**: `iproute2` (`ip`, `ss`), `nftables` (`nft`), `network-manager` (`nmcli`), `systemd-resolved` (`resolvectl`), `pkexec` / `policykit-1`, `traceroute`, `libcap2-bin`
-- **Go** `1.22+` *(only needed if building from source; not needed when installing `.deb` or `.run`)*
+- **Python `3.10+`** with GTK4 and Libadwaita bindings (`python3-gi`, `python3-cairo`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`)
+- **Standard Linux networking tools:** `iproute2` (`ip`, `ss`), `nftables` (`nft`), `network-manager` (`nmcli`), `systemd-resolved` (`resolvectl`), `pkexec` / `policykit-1`, `traceroute`, `libcap2-bin`
+- **Go `1.22+`:** Required only when compiling from source; **not** needed when installing `.deb` or `.run` releases.
+
+### How SplitRoute Works Under the Hood
+- **SplitRoute GUI (Unprivileged):** Runs as your normal user, edits draft workspace config in `~/.config/splitroute/workspace.json`, and never mutates system networking until you click **Apply** (or **Save & Apply**).
+- **Privileged Helper (`splitroute-helper`):** A root Go binary invoked either on-demand via a single `pkexec` prompt or automatically by `splitroute-helper.service`. It resolves domains, installs `ip route replace ... metric 10` entries, manages `srdns*` dummy links for `systemd-resolved`, and loads atomic `nftables` rules inside `table inet splitroute`.
+- **Why SplitRoute Rules Win Over Full-Tunnel VPNs:** Full-tunnel VPNs typically install default catch-all routes (`0.0.0.0/0` or `0.0.0.0/1 + 128.0.0.0/1`). SplitRoute installs more specific `/32` host or CIDR routes with `metric 10`, which always win kernel Longest Prefix Match lookups.
+- **Socket-Pinned Probe (`splitroute-probe`):** Granted `cap_net_raw=ep` so it can bind HTTP probes and speed tests to any chosen interface via `SO_BINDTODEVICE` without requiring a password prompt.
 
 ---
 
-## 2. Installation
+## 2. Installation & Removal
 
-### Option A: Single-File Linux Installer (`.run`) — Recommended for End Users
+### Option A: Ubuntu / Debian Package (`.deb`)
 
-No Go compiler or `git` required. Missing `apt` runtime packages are installed automatically:
+Download the latest `.deb` from [GitHub Releases](https://github.com/lord-amin/split-router/releases/latest) and install it:
+
+```bash
+wget https://github.com/lord-amin/split-router/releases/download/v1.0.0/splitroute_1.0.0_amd64.deb
+sudo apt install ./splitroute_1.0.0_amd64.deb
+```
+
+### Option B: Standalone Linux Installer (`.run`)
+
+No `git` or `go` required; installs missing `apt` dependencies automatically:
 
 ```bash
 chmod +x splitroute-1.0.0-linux-amd64.run
 ./splitroute-1.0.0-linux-amd64.run
 ```
 
-Extra options supported by the `.run` installer:
+Extra `.run` flags:
 - `./splitroute-1.0.0-linux-amd64.run --check` — Verify embedded package integrity
-- `./splitroute-1.0.0-linux-amd64.run --extract ./out` — Extract the underlying `.deb` package
-- `./splitroute-1.0.0-linux-amd64.run --uninstall` — Remove SplitRoute cleanly
-
-### Option B: Debian / Ubuntu Package (`.deb`)
-
-Double-click the `.deb` in your file manager, or install via terminal:
-
-```bash
-sudo apt install ./splitroute_1.0.0_amd64.deb
-```
-
-Both Option A and Option B install:
-- App files under `/opt/splitroute`
-- Launcher command `/usr/bin/splitroute` and desktop entry **SplitRoute**
-- Privileged helper `/usr/local/libexec/splitroute-helper`
-- Socket-pinned probe `/usr/local/libexec/splitroute-probe` (with `cap_net_raw=ep`)
+- `./splitroute-1.0.0-linux-amd64.run --extract ./out` — Extract the underlying `.deb`
+- `./splitroute-1.0.0-linux-amd64.run --uninstall` — Uninstall SplitRoute cleanly
 
 ### Option C: Build & Install from Source
 
@@ -69,46 +79,51 @@ sudo apt update && sudo apt install -y \
 git clone https://github.com/lord-amin/split-router.git
 cd split-router
 
-# Build Go binaries and verify GTK4/Libadwaita
 ./scripts/build.sh
-
-# Install user desktop launcher (~/.local/share/applications/splitroute.desktop)
 ./scripts/install.sh
-
-# Optional: also install /usr/local/libexec binaries now
-./scripts/install.sh --system
-
-# Launch SplitRoute
+./scripts/install.sh --system   # optional: pre-install /usr/local/libexec binaries
 ./scripts/run.sh
 ```
 
-> **Note:** When installed via `./scripts/install.sh`, the desktop shortcut executes `./scripts/run.sh` inside the cloned folder, so keep that folder in place. To build standalone `.deb` and `.run` packages yourself, run `./scripts/package.sh`.
+> **Note:** When installed via `./scripts/install.sh`, the desktop shortcut executes `./scripts/run.sh` inside the cloned directory, so keep that directory intact. To build `.deb` and `.run` installers in `dist/`, run `./scripts/package.sh`.
+
+### Uninstallation
+
+- **Installed via `.deb` or `.run`:**
+  ```bash
+  sudo apt remove splitroute
+  # Or purge /etc/splitroute, /run/splitroute, and systemd unit:
+  sudo apt purge splitroute
+  ```
+- **Installed from source:** Use **Persistence** / **Backup & Restore › Reset to Default** (or run `sudo /usr/local/libexec/splitroute-helper remove-all`) and remove `/usr/local/libexec/splitroute-helper`, `/usr/local/libexec/splitroute-probe`, and `~/.local/share/applications/splitroute.desktop`.
 
 ---
 
-## 3. First-Time Setup
+## 3. First-Time Setup (`Setup Assistant`)
 
-When you first open **SplitRoute** (or from the top-right menu → **Setup Assistant…** / **Persistence › Setup Assistant**):
+Open from the top-right menu (`≡`) → **Setup Assistant…** (or **Persistence › Setup Assistant**):
 
-1. **Install the background service & probe** — Click **Install…** and enter your password once in the PolicyKit prompt. This installs `/usr/local/libexec/splitroute-helper`, `/usr/local/libexec/splitroute-probe` (`cap_net_raw=ep`), and enables `splitroute-helper.service`.
-2. **Open the app at login** *(optional)* — Autostarts the GUI; routing works even when the GUI is closed as long as `splitroute-helper.service` is active.
-3. **Show the system tray icon** *(optional)* — Keeps SplitRoute accessible from your top bar / system tray when closing the window.
-4. **Import existing static routes** *(if detected)* — Converts existing manual routes into managed SplitRoute rules.
+1. **Install the background service & probe** — Click **Install…** and authorize once via `pkexec` to install `/usr/local/libexec/splitroute-helper`, `/usr/local/libexec/splitroute-probe` (`cap_net_raw=ep`), and enable `splitroute-helper.service`.
+2. **Open the app at login** *(optional)* — Creates `~/.config/autostart/splitroute.desktop`. Routing still works at boot without the GUI open as long as the background service is enabled.
+3. **Show the system tray icon** *(optional)* — Keeps SplitRoute running in the system tray when closing the main window.
+4. **Import existing static routes** *(if found)* — Converts manually configured routes into managed SplitRoute rules.
+5. **Create your first rule** — Quick shortcut to the rule editor.
 
 ---
 
-## 4. Practical How-To Guides
+## 4. Practical Cookbook & Real-World Examples
 
-### A. Bypass a Full-Tunnel VPN for Internal Company Domains & Servers
+### Example 1: Bypass a Full-Tunnel VPN for Internal Company Portals & IPs
 
-**Goal:** Keep your full-tunnel VPN (`ppp0`, `tun0`, `wg0`, etc.) active for normal internet traffic, while sending internal domains and IP addresses straight through your LAN/Wi-Fi router.
+**Scenario:** Your full-tunnel VPN (`ppp0`, `tun0`, or `wg0`) carries all internet traffic, making internal company portals and servers unreachable unless you disconnect the VPN.
 
 1. Open **Routing Rules** in the sidebar and click **New Rule**.
 2. Under **General**:
-   - Set **Name** (e.g. `Company Internal`).
-   - Turn **Enabled** ON.
-   - Turn **Persistent (restored after reboot)** ON so routes re-apply automatically after reboots and VPN reconnects.
-3. Under **Destinations**, enter one IPv4 address, CIDR subnet, or domain per line:
+   - **Name:** `Tiddev Internal`
+   - **Enabled:** ON
+   - **Persistent (restored after reboot):** ON
+   - **Notes:** `Direct access to internal portals and servers past VPN`
+3. Under **Destinations**, paste one host, CIDR, or domain per line:
    ```text
    talk.tiddev.com
    ci.tiddev.com
@@ -118,146 +133,252 @@ When you first open **SplitRoute** (or from the top-right menu → **Setup Assis
    192.168.100.52
    192.168.100.105
    ```
-   *(Tip: If your entire internal subnet such as `192.168.100.0/24` should bypass the VPN, you can enter that CIDR directly instead of individual IPs.)*
 4. Under **Send traffic via**:
    - Select **Interface's router**.
-   - Choose your physical LAN/Wi-Fi interface (e.g., `enp3s0` / `Ethernet` or `wlp4s0` / `Wi-Fi`) — **not** the VPN tunnel (`ppp0`).
-5. Click **Resolve domains now** to preview the exact `ip route replace ...` commands.
+   - Select your local network adapter (e.g., **Ethernet — `enp3s0`** or **Wi-Fi — `wlp4s0`**) — **not** the VPN tunnel (`ppp0`).
+5. Click **Resolve domains now** to inspect the exact kernel commands in **What will run**:
+   ```text
+   ip route replace 192.168.100.67/32 via 192.168.20.1 dev enp3s0 metric 10
+   ip route replace 192.168.100.52/32 via 192.168.20.1 dev enp3s0 metric 10
+   ip route replace 192.168.100.105/32 via 192.168.20.1 dev enp3s0 metric 10
+   ip route replace <resolved IP>/32 via 192.168.20.1 dev enp3s0 metric 10    # portal.tiddev.com
+   ```
 6. Click **Save & Apply** and authorize the PolicyKit prompt.
-
-### B. Ensure Internal Company DNS Resolves While VPN Is Active
-
-If internal domains only resolve via your company's internal DNS servers (for example `192.168.100.2` and `192.168.100.3`):
-
-1. Include those DNS server IPs (or their subnet, e.g. `192.168.100.0/24`) in your bypass **Routing Rule** above so DNS queries reach them outside the VPN tunnel.
-2. Open **DNS** in the sidebar → **Per-domain resolvers** → click **Add**.
-   - **Domain**: `tiddev.com` *(covers `tiddev.com` and all subdomains like `portal.tiddev.com`)*
-   - **Name servers**: `192.168.100.2 192.168.100.3`
-   - Turn **Enabled** ON, click **Save**, then click **Apply**.
-3. Open **Path Check** and enter `portal.tiddev.com` or `192.168.100.67` to verify traffic exits via Ethernet/Wi-Fi instead of the VPN tunnel.
-
-### C. Protect Traffic with the Kill Switch
-
-1. Open **Kill Switch** in the sidebar.
-2. Choose a mode:
-   - **Block selected services**: Only blocks specific destinations (for example Telegram's preset CIDR list or custom lists) outside allowed paths.
-   - **Block everything except allowed**: Full kill switch — only allows traffic out of your chosen VPN tunnel(s), LAN/RFC1918 ranges (if enabled), and detected/learned VPN server peer endpoints (`xray`, `sing-box`, `v2ray`, `openvpn`, `wireguard`, etc.).
-3. Click **Preview nftables Rules** to inspect the exact `table inet splitroute` ruleset before applying, then click **Apply**.
+7. Open **Path Check** and test `portal.tiddev.com` (should show Ethernet/Wi-Fi + rule `Tiddev Internal`) and `1.1.1.1` (still goes through VPN).
 
 ---
 
-## 5. Screen-by-Screen Reference
+### Example 2: Route Corporate Domains to Internal DNS (`Per-domain resolvers`)
 
-### Overview Section
-- **Dashboard**: Displays Local IP, Public IPv4/IPv6 with Geo/ASN metadata, default **Internet Egress**, **Routing Rules** summary, per-adapter public IP checks (**My public IP by path**), **Managed routes**, and live active interfaces with throughput counters.
-- **Connections**: Live socket monitor (`ss -tunap`) mapping processes to remote IPs, ports, and egress interfaces. Flags connections leaving outside the full-tunnel VPN and provides quick actions to create a rule or block an address.
-- **Traffic**: Per-interface Rx/Tx historical charts across **15m**, **1h**, **24h**, and **7d** windows.
-- **Speed Test**: Multi-stream Cloudflare / LibreSpeed download & upload benchmarks with a 270° logarithmic dial, sparkline, idle ping/jitter, loaded latency (bufferbloat rating), and interface pinning (`SO_BINDTODEVICE` via `splitroute-probe`).
+**Scenario:** Internal hosts like `192.168.100.67` work after Example 1, but `portal.tiddev.com` fails to resolve because only internal DNS servers (e.g., `192.168.100.2` and `192.168.100.3`) know internal hostnames.
 
-### Routing Section
-- **Routing Rules**: Create, edit, duplicate, search, toggle, delete, and apply routing rules. Supports **Interface's router** (tracks DHCP gateway changes), **Directly on interface** (for PPP/VPN tunnels), and **Specific gateway**. Displays **PendingBanner** until changes are applied. Also supports **Leave routes in place when removed** for sensitive routes shared with VPN clients.
-- **Profiles**: Group rules and kill switch state (`Leave as configured`, `Force on`, `Force off`) into named profiles. Profiles can be switched manually or auto-matched by current router IP/MAC fingerprint.
-- **Kill Switch**: Isolated `table inet splitroute` firewall preventing leaks when a VPN disconnects. Includes **Block selected services** and **Block everything except allowed** modes, VPN peer auto-learning, and live `nftables` preview.
-- **Block List**: Blocks IPs, IPv4/IPv6 CIDRs, or domains across every interface (including VPN tunnels) using `nftables` + `systemd-resolved` + `/etc/hosts`.
-- **Routing Table**: Live view of IPv4 and IPv6 kernel routing tables (`ip -j route`) with ownership badges (`SplitRoute`, system, VPN), flag explanations, one-off route add/delete, and **Import Static Routes**.
-- **Path Check**: End-to-end diagnostic for any IP or domain showing DNS lookup results, `ip route get` decision, matched SplitRoute rule, kill switch/block list verdict, TCP 443 latency, and live `traceroute`.
-- **DNS**: Runs a **DNS leak test** (`bash.ws`), audits active `resolvectl` name servers (flagging non-private resolvers reached outside the tunnel), and manages **Per-domain resolvers** backed by `srdns*` dummy links.
-
-### System Section
-- **Network Adapters**: Detailed interface inspection (IPv4/IPv6, MAC, gateway, DNS, MTU, 64-bit counters), custom display aliases, Up/Down toggle, Wi-Fi radio toggle, DHCP renewal, custom DNS/MTU editing, and **Flush DNS Cache**.
-- **Automation**: Event-driven triggers running inside `splitroute-helper.service` on Netlink changes:
-  - Events: `Full-tunnel VPN disconnects`, `Full-tunnel VPN connects`, `An interface goes down`, `An interface comes up`, `Internet traffic switches interface`, `Joined a different network`
-  - Actions: send desktop notification, re-learn VPN servers, force kill switch On/Off/Auto, or switch/clear a Profile.
-- **Persistence**: Manages `splitroute-helper.service` (`Enable/Disable`, reconciliation **Interval (s)** from `15` to `3600`, **Run Now**, **Update Service**), startup login autostart, system tray toggle, explanation of persistent vs. until-reboot storage, and live helper log viewer (`/var/log/splitroute.log`).
-- **Backup & Restore**: Export/import complete JSON configuration bundles (replace or merge rules, optionally restore adapter aliases and settings), inspect automatic snapshots, or reset configuration to defaults.
-- **Activity Log**: Chronological log of all actions, applies, and diagnostics from the current session.
-- **About**: Version information, architecture summary, and project links.
-
-### Header Bar, Menu & Tray
-- **Apply / Applied** button: Turns active whenever draft workspace changes differ from live applied state; triggers a single `pkexec` batch apply.
-- **Refresh** button (`Ctrl+R`): Immediately re-scans interfaces, routes, sockets, DNS, and helper status.
-- **App Menu (`≡`)**: `New Routing Rule`, `Flush DNS Cache`, `Setup Assistant…`, `Settings…` (refresh interval, `Show system interfaces`, `Hide link-local kernel entries`, public IP Geo provider `ipinfo.io`/`ipwho.is`, daily update check, file paths), `Quit SplitRoute`.
-- **System Tray**: Displays live status/icon (`Icon`, `Country flag`, `Flag + IP`, or `↓/↑ Speed` in tray preferences), quick popup summary, and keeps running in the background when the main window is closed.
+1. Add `192.168.100.2` and `192.168.100.3` (or `192.168.100.0/24`) to your bypass **Routing Rule** (`Tiddev Internal`) so DNS packets reach those servers outside the VPN.
+2. Open **DNS** in the sidebar → **Per-domain resolvers** → click **Add**:
+   - **Domain:** `tiddev.com` *(automatically covers `tiddev.com` and all subdomains)*
+   - **Name servers:** `192.168.100.2 192.168.100.3`
+   - **Enabled:** ON → click **Save**, then click **Apply**.
+3. SplitRoute configures a `srdns*` dummy link in `systemd-resolved` with routing domain `~tiddev.com`, keeping public DNS isolated on your VPN while resolving corporate domains locally.
+4. Run **DNS leak test** → **Run Test** in the **DNS** view to confirm public queries still stay inside your VPN.
 
 ---
 
-## 6. Command-Line & Diagnostics Reference
+### Example 3: Send Specific Traffic Over a Secondary VPN Tunnel (`Directly on interface`)
+
+**Scenario:** You run a WireGuard interface `wg0` alongside your main connection and want only `10.80.0.0/16` and `git.work.internal` sent through `wg0`.
+
+1. Open **Routing Rules** → **New Rule**.
+2. Set **Name** = `Work WireGuard`, **Persistent** = ON.
+3. Add `10.80.0.0/16` and `git.work.internal` under **Destinations**.
+4. Under **Send traffic via**, choose **Directly on interface** and pick `wg0`. *(Always use `Directly on interface` for point-to-point/tunnel interfaces such as `wg0`, `tun0`, or `ppp0` that have no gateway IP.)*
+5. Click **Save & Apply** (`ip route replace 10.80.0.0/16 dev wg0 metric 10`).
+
+---
+
+### Example 4: Send a Subnet Through a Custom LAN Router (`Specific gateway`)
+
+**Scenario:** Your default modem is `192.168.20.1`, while a secondary router on the same LAN (`192.168.20.254`) bridges to branch subnet `10.50.0.0/16`.
+
+1. Open **Routing Rules** → **New Rule**.
+2. Set **Name** = `Branch Office Router`, **Destinations** = `10.50.0.0/16`.
+3. Under **Send traffic via**, choose **Specific gateway** and enter `192.168.20.254`.
+4. Click **Save & Apply** (`ip route replace 10.50.0.0/16 via 192.168.20.254 metric 10`).
+
+---
+
+### Example 5: Strict Kill Switch (`Block everything except allowed`)
+
+**Scenario:** If your VPN disconnects unexpectedly, no unencrypted traffic should leak over `enp3s0` or `wlp4s0`, while local LAN devices, your bypass routing rules, and VPN server endpoints remain reachable so the VPN can reconnect.
+
+1. Connect your VPN first.
+2. Open **Kill Switch** and choose **Block everything except allowed**.
+3. Under **Guarded interfaces**, check only your physical/internet adapters (`enp3s0`, `wlp4s0`) — **never** guard the VPN tunnel itself.
+4. Under **Allowed through guarded interfaces**, keep:
+   - `Local networks, link-local, multicast`
+   - `Destinations of your routing rules` *(so rules from Example 1 keep working!)*
+   - `DNS to the system resolvers`
+   - `DHCP (keeps Ethernet/Wi-Fi getting an address)`
+   - `Learn VPN servers automatically`
+5. Click **Detect VPN Servers** to save your active VPN peer IPs, and optionally add extra allowed IPs/CIDRs/domains in **Extra allowed destinations**.
+6. Click **Preview nftables Rules** to inspect `table inet splitroute`, toggle the Kill Switch switch ON, and click **Apply**.
+7. Need an emergency bypass? Click the red **Turn Off Now** button (or run `sudo /usr/local/libexec/splitroute-helper killswitch-off`).
+
+---
+
+### Example 6: Selective Service Kill Switch (e.g., Lock Telegram to VPN)
+
+**Scenario:** Keep regular internet working when the VPN disconnects, but ensure a specific service (such as Telegram) is blocked on Ethernet/Wi-Fi unless the VPN tunnel is active.
+
+1. Open **Kill Switch** and choose **Block selected services**.
+2. Guard `enp3s0` / `wlp4s0` under **Guarded interfaces**.
+3. Under **Blocked services**, enable the built-in **Telegram** preset (use **Update from Source** to refresh ranges or **Add Telegram Preset** if deleted), or click **Add List** to define custom service ranges/domains.
+4. Enable Kill Switch and click **Apply**.
+
+---
+
+### Example 7: Automatic Network Switching with `Profiles` & `Automation` Triggers
+
+**Profiles (Office vs. Home):**
+1. Connect to your office network, open **Profiles** → **New Profile**.
+2. Set **Name** = `Office`, **Kill switch** = `Force off`, toggle which **Active rules** belong to this profile, then click **`Add Current Network (<router IP>)`** to fingerprint the office router's IP & MAC. Click **Create** and **Apply**.
+3. Repeat for `Home` on your home Wi-Fi. Whenever you join either network, `splitroute-helper` activates that profile automatically.
+
+**Automation Triggers:**
+1. Open **Automation** → **New Trigger**.
+2. Set **Name** = `VPN dropped alert`, **When** = `Full-tunnel VPN disconnects`.
+3. Under **Then**, enable **Send a notification** and **Re-learn VPN servers (for the kill switch)** (and optionally switch profile or kill switch mode).
+4. Save and **Apply** — executed by `splitroute-helper.service` within seconds via Netlink events.
+
+---
+
+### Example 8: Find and Block a Leaking App via `Connections`, `Block List`, and `Path Check`
+
+1. Open **Connections** in the sidebar (auto-refreshes every 3 seconds; click **Pause** to freeze the list).
+2. Check **Only outside VPN tunnel** or filter by app name / IP / port.
+3. Click **Create Rule** on any connection to route it properly, or click **Block** to add it to **Block List** (blocks across *every* interface including the VPN via `nftables` + `systemd-resolved` + `/etc/hosts`).
+4. Verify with **Path Check** and **Run Traceroute**.
+
+---
+
+## 5. Rule Editor Fields & Status Badges Reference
+
+### Rule Editor Fields
+- **`Name`:** Human-readable rule label (required).
+- **`Enabled`:** Keeps rule in your draft workspace without installing kernel routes when OFF.
+- **`Persistent (restored after reboot)`:**
+  - ON (`Persistent`): Saved in `/etc/splitroute/rules.json`, restored at boot and on network/VPN changes.
+  - OFF (`Until reboot`): Saved in `/run/splitroute/session-rules.json` (`tmpfs`), automatically cleared on reboot.
+- **`Notes`:** Optional description (searchable in Rules list).
+- **`Leave routes in place when removed`:** Prevents removing kernel routes when disabling/deleting the rule (useful for routes shared with VPN daemons).
+- **`Destinations`:** IPv4 addresses (`203.0.113.10`), CIDR networks (`10.20.0.0/16`), or domains (`example.com`), separated by newlines, spaces, or commas.
+- **`Send traffic via` modes:**
+  - `Interface's router`: Automatically tracks the adapter's current DHCP gateway IP.
+  - `Directly on interface`: Sends packets directly out `dev <iface>` without a gateway (for PPP/VPN tunnels).
+  - `Specific gateway`: Pins routes to a fixed IPv4 next-hop gateway IP.
+- **`Resolve domains now`:** Resolves listed domains immediately to preview exact `ip route replace` commands under **What will run**.
+- **`Save` vs. `Save & Apply`:** `Save` updates the draft workspace only (flagged in the pending banner); `Save & Apply` immediately commits via `pkexec`.
+
+### Rule Status Badges
+- **`applied` (green):** Every expected IP/CIDR route for this rule is currently present in the kernel table.
+- **`partial` (orange):** Some routes are installed, others are missing or unresolved.
+- **`waiting` (orange):** Target interface/gateway is currently down or DNS failed; the background daemon retries automatically when network state changes.
+- **`failed` (red):** Kernel route installation failed (check details under the rule card or in **Activity Log**).
+- **`disabled` (gray):** Rule is switched off.
+
+---
+
+## 6. Screen-by-Screen Reference
+
+- **Dashboard:** `Local IP`, `Public IPv4`, `Internet Egress`, `Routing Rules` tiles; Geo/ASN public IPv4/IPv6 card; **My public IP by path** (`splitroute-probe`); **Managed routes**; live active interfaces with throughput counters.
+- **Connections:** Live `ss -tunap` monitor for your user processes (root-owned VPN cores/system daemons are omitted by `ss` without root), leak highlighting, filters, **Pause**, quick rule/block actions.
+- **Traffic:** Per-adapter Rx/Tx historical charts across **15m**, **1h**, **24h**, and **7d**.
+- **Speed Test:** Multi-stream Cloudflare & LibreSpeed benchmark with `Mbps`/`MB/s` selector, 270° logarithmic dial, sparkline, idle ping/jitter, loaded latency, interface selector (`splitroute-probe` `SO_BINDTODEVICE`), and history.
+- **Routing Rules:** Full rule CRUD, search, duplicate, path-check shortcut, **Import Static Routes**, and daemon reminder banner.
+- **Profiles:** Profile management, rule sets, per-profile kill switch override, and router MAC/IP auto-matching.
+- **Kill Switch:** Isolated `table inet splitroute`, `nftables` preview, VPN peer auto-learning, emergency **Turn Off Now**.
+- **Block List:** System-wide (including VPN) IP/CIDR/domain blocking via `nftables` + `systemd-resolved` + `/etc/hosts`.
+- **Routing Table:** Live IPv4/IPv6 kernel routing table (`ip -j route`), ownership badges, flag legend, **Add One-off Route**, and **Import Static Routes**.
+- **Path Check:** DNS resolution timing, `ip route get` verdict, matched rule/kill switch/block list status, TCP 443 latency, and live `traceroute`.
+- **DNS:** `bash.ws` leak test, `resolvectl` audit with outside-tunnel leak warnings, and **Per-domain resolvers**.
+- **Network Adapters:** Addresses, MAC, gateway, DNS, MTU, 64-bit counters, friendly aliases, interface/Wi-Fi toggles, **Renew DHCP**, MTU/DNS edits, **Flush DNS Cache**.
+- **Automation:** Netlink event triggers (`tunnelDown`, `tunnelUp`, `interfaceDown`, `interfaceUp`, `egressChanged`, `networkChanged`) with notification, peer learning, kill switch, and profile actions.
+- **Persistence:** `splitroute-helper.service` toggle, reconciliation **Interval (s)** (`15–3600s`), **Run Now**, startup/tray toggles, and live `/var/log/splitroute.log` viewer.
+- **Backup & Restore:** Export/import JSON bundles (replace or merge), automatic snapshots after every successful apply, and granular **Reset to Default**.
+- **Activity Log & About:** Chronological session log and version/architecture info.
+- **Settings & Tray:** Refresh interval (`2/5/10/30s`), system interface & link-local visibility, Geo provider (`ipinfo.io`/`ipwho.is`), daily GitHub Releases update check, and tray display modes (`Icon`, `Country flag`, `Flag + IP`, `↓/↑ Speed`).
+
+---
+
+## 7. CLI, Dry-Run JSON Planning & Diagnostics
+
+### Commands
 
 ```bash
-# Launch GUI (when installed via .deb / .run)
-splitroute
+# Launch GUI
+splitroute                     # or ./scripts/run.sh from source checkout
 
-# Launch GUI (from source checkout)
-./scripts/run.sh
+# Non-destructive self-test (no root required)
+splitroute --selftest          # or ./scripts/run.sh --selftest
 
-# Non-destructive self-test (prints interfaces, DNS, path check, nft preview, public IP)
-splitroute --selftest          # or: ./scripts/run.sh --selftest
+# Helper CLI
+/usr/local/libexec/splitroute-helper version
+sudo /usr/local/libexec/splitroute-helper apply --trigger manual
+sudo /usr/local/libexec/splitroute-helper detect-vpn
+sudo /usr/local/libexec/splitroute-helper killswitch-off
+sudo /usr/local/libexec/splitroute-helper remove-all
 
-# Dry-run route plan against a helper rules JSON file (no root required)
-/usr/local/libexec/splitroute-helper plan /etc/splitroute/rules.json
-
-# Helper subcommands (root required except plan & version)
-splitroute-helper version
-sudo splitroute-helper apply --trigger manual
-sudo splitroute-helper detect-vpn
-sudo splitroute-helper killswitch-off
-sudo splitroute-helper remove-all
-
-# Speed test & probe worker (uses SO_BINDTODEVICE when cap_net_raw=ep is set)
+# Direct interface-pinned probe commands
 /usr/local/libexec/splitroute-probe public-ip --interface enp3s0
 /usr/local/libexec/splitroute-probe ping --interface enp3s0 --url https://speed.cloudflare.com/__down?bytes=0
 ```
 
+### Dry-Run Route Planning with `splitroute-helper plan`
+
+Test what routes a rules JSON file will generate without modifying anything:
+
+```bash
+cat > /tmp/sample-rules.json <<'EOF'
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "tiddev-internal",
+      "name": "Tiddev Internal",
+      "destinations": [
+        "talk.tiddev.com",
+        "ci.tiddev.com",
+        "portal.tiddev.com",
+        "fin.tiddev.com",
+        "192.168.100.67",
+        "192.168.100.52",
+        "192.168.100.105"
+      ],
+      "via": {
+        "kind": "interfaceRouter",
+        "interface": "enp3s0"
+      },
+      "enabled": true,
+      "persistent": true,
+      "notes": "Company internal hosts outside VPN"
+    }
+  ]
+}
+EOF
+
+/usr/local/libexec/splitroute-helper plan /tmp/sample-rules.json
+```
+
 ---
 
-## 7. Configuration & Runtime File Paths
+## 8. File Paths, Maintenance & Troubleshooting
 
-| Path | Owner | Purpose |
+### Key File Paths
+
+| Purpose | Path | Owner |
 |---|---|---|
-| `~/.config/splitroute/workspace.json` | User | Draft rules, profiles, triggers, kill switch, block list, aliases, settings |
-| `~/.config/splitroute/ui_prefs.json` | User | Tray & UI preferences |
-| `~/.local/share/splitroute/Backups/` | User | Saved & automatic JSON backups |
-| `~/.local/share/splitroute/traffic-history.json` | User | Historical adapter throughput samples |
-| `~/.local/share/splitroute/speedtests.json` | User | Speed test history |
-| `/etc/splitroute/rules.json` | `root` | Persistent routing rules applied at boot |
-| `/etc/splitroute/killswitch.json` | `root` | Applied kill switch, block list, and automation config |
-| `/etc/splitroute/dns-cache.json` | `root` | Last resolved domain → IPv4 cache for fast boot recovery |
-| `/etc/splitroute/learned-vpn-servers.json` | `root` | Auto-learned VPN peer endpoints for kill switch allowlisting |
-| `/etc/systemd/system/splitroute-helper.service` | `root` | Systemd background service unit |
-| `/run/splitroute/` | `root` | `tmpfs` directory (`session-rules.json` cleared on reboot, `status.json`, `events.json`, `killswitch.nft`) |
-| `/var/log/splitroute.log` | `root` | Helper & daemon execution log |
+| User draft workspace | `~/.config/splitroute/workspace.json` | User |
+| UI & tray preferences | `~/.config/splitroute/ui_prefs.json` | User |
+| JSON backups & snapshots | `~/.local/share/splitroute/Backups/` | User |
+| Traffic & speed history | `~/.local/share/splitroute/{traffic-history,speedtests}.json` | User |
+| Persistent routing rules | `/etc/splitroute/rules.json` | `root` |
+| Applied kill switch & automation | `/etc/splitroute/killswitch.json` | `root` |
+| Domain DNS cache for boot | `/etc/splitroute/dns-cache.json` | `root` |
+| Auto-learned VPN server peers | `/etc/splitroute/learned-vpn-servers.json` | `root` |
+| Systemd unit | `/etc/systemd/system/splitroute-helper.service` | `root` |
+| Ephemeral runtime (`tmpfs`) | `/run/splitroute/` | `root` |
+| Helper & daemon log | `/var/log/splitroute.log` | `root` |
 
----
+### Common Troubleshooting
 
-## 8. Troubleshooting & Uninstallation
-
-### Common Issues
-
-1. **A domain rule shows `waiting` or fails to resolve**
-   - Click **Resolve domains now** inside the rule editor or check **Path Check**.
-   - If the domain belongs to an internal network, ensure your internal DNS server IP is reachable outside the VPN tunnel and configured under **DNS › Per-domain resolvers**.
-2. **Per-interface speed test or per-path Public IP fails without password prompt**
-   - Verify capability on `splitroute-probe`:
+1. **Rule stuck in `waiting` or domain fails to resolve:**
+   - Click **Resolve domains now** in the Rule Editor or test the domain in **Path Check**.
+   - For internal corporate domains, ensure the internal DNS server IPs bypass the VPN and are added under **DNS › Per-domain resolvers** (Example 2).
+2. **A public CDN domain still routes through the VPN:**
+   - CDN services rotate IPs frequently and browsers with **DNS over HTTPS (DoH)** bypass system DNS. Disable DoH in the browser or add the service's CIDR block, then click **Run Now** in **Persistence**.
+3. **Per-interface speed test or per-path Public IP fails:**
+   - Verify `cap_net_raw=ep` on `/usr/local/libexec/splitroute-probe`:
      ```bash
      getcap /usr/local/libexec/splitroute-probe
-     ```
-     Expected output includes `cap_net_raw=ep`. If missing, re-apply via **Persistence** or run:
-     ```bash
      sudo setcap cap_net_raw=ep /usr/local/libexec/splitroute-probe
      ```
-3. **Routes disappear after VPN reconnects or system reboot**
-   - Verify the rule's **Persistent (restored after reboot)** switch is ON, and ensure **Background route service** is enabled in **Persistence**.
-4. **Resetting everything cleanly**
-   - Inside **Persistence** or **Backup & Restore**, use **Reset to Default** / remove service, or run `sudo splitroute-helper remove-all`.
-
-### Uninstallation
-
-- **If installed via `.deb` or `.run`:**
-  ```bash
-  sudo apt remove splitroute
-  # Or completely purge /etc/splitroute, /run/splitroute and systemd unit:
-  sudo apt purge splitroute
-  ```
-- **If installed from source:**
-  1. Disable and remove routes/service inside **Persistence** (or run `sudo /usr/local/libexec/splitroute-helper remove-all`).
-  2. Remove `/usr/local/libexec/splitroute-helper`, `/usr/local/libexec/splitroute-probe`, and `~/.local/share/applications/splitroute.desktop`.
+4. **Locked out after enabling Kill Switch:**
+   - Click **Turn Off Now** in **Kill Switch**, or run `sudo /usr/local/libexec/splitroute-helper killswitch-off`.
